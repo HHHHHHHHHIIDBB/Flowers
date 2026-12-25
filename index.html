@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For You ❤️</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+canvas{display:block;width:100%;height:100%}
+.controls{
+ position:fixed;bottom:18px;width:100%;
+ display:flex;justify-content:center;align-items:center;gap:12px;
+ font:13px system-ui;color:#ffe8f3
+}
+button,.count{
+ background:#1c0814cc;color:#ffe8f3;
+ border:1px solid #ff8fc777;border-radius:30px;
+ padding:10px 16px
+}
+input{width:90px;accent-color:#ff5da2}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="controls">
+<button id="replay">↻ Replay</button>
+<label class="count">Particles
+<input id="amount" type="range" min="1800" max="6000"
+step="200" value="4200">
+<span id="amountText">4200</span>
+</label>
+</div>
+<script>
+const canvas=document.getElementById("scene");
+const ctx=canvas.getContext("2d");
+const slider=document.getElementById("amount");
+const amountText=document.getElementById("amountText");
+const TAU=Math.PI*2;
+const pinks=["#FF2E88","#FF5DA2","#FF8FC7","#FFB3D9","#FFFFFF"];
+let W,H,DPR,particles=[],petals=[];
+let start=performance.now(),last=0;
+const rand=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const ease=t=>1-Math.pow(1-t,3);
+function resize(){
+ DPR=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;
+ canvas.width=W*DPR;
+ canvas.height=H*DPR;
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+ buildScene();
+}
+function rosePoints(cx,cy,r,count,seed=0){
+ const pts=[];
+ for(let i=0;i<count;i++){
+  const u=Math.random(),a=Math.random()*TAU;
+  const ring=Math.sqrt(u);
+  const spiral=.20*Math.sin(5*a+seed)+.08*Math.sin(9*a-seed);
+  const petal=.73+.22*Math.cos(5*a+seed)+spiral;
+  const rr=r*ring*petal;
+  pts.push({
+   x:cx+Math.cos(a+.22*(1-ring))*rr,
+   y:cy+Math.sin(a+.22*(1-ring))*rr*.83
+  });
+ }
+ const inner=Math.floor(count*.13);
+ for(let i=0;i<inner;i++){
+  const t=i/inner*TAU*3.2;
+  const rr=r*(.025+.19*i/inner);
+  pts[i]={
+   x:cx+Math.cos(t)*rr,
+   y:cy+Math.sin(t)*rr*.83
+  };
+ }
+ return pts;
+}
+function leafPoints(x,y,len,angle,count){
+ const out=[];
+ for(let i=0;i<count;i++){
+  const t=Math.random();
+  const side=rand(-1,1);
+  const width=Math.sin(Math.PI*t)*len*.22;
+  const px=t*len,py=side*width;
+  out.push({
+   x:x+px*Math.cos(angle)-py*Math.sin(angle),
+   y:y+px*Math.sin(angle)+py*Math.cos(angle)
+  });
+ }
+ return out;
+}
+function linePoints(x1,y1,x2,y2,n,jitter=1){
+ return Array.from({length:n},()=>{
+  const t=Math.random();
+  return {
+   x:x1+(x2-x1)*t+rand(-jitter,jitter),
+   y:y1+(y2-y1)*t+rand(-jitter,jitter)
+  };
+ });
+}
+function buildScene(){
+ const total=Number(slider.value);
+ const cx=W*.5,cy=H*.365;
+ const r=Math.min(W*.205,H*.105);
+ const targets=[];
+ rosePoints(cx,cy,r,Math.floor(total*.29),.4)
+ .forEach(p=>targets.push({...p,phase:1}));
+ const flowers=[
+  {x:cx-r*1.42,y:cy+r*.75,r:r*.64,n:.115,s:1.4},
+  {x:cx+r*1.42,y:cy+r*.72,r:r*.66,n:.115,s:2.1},
+  {x:cx-r*.82,y:cy+r*1.72,r:r*.57,n:.095,s:2.8},
+  {x:cx+r*.82,y:cy+r*1.72,r:r*.57,n:.095,s:3.6},
+  {x:cx,y:cy+r*1.92,r:r*.54,n:.085,s:4.2}
+ ];
+ flowers.forEach(f=>{
+  rosePoints(f.x,f.y,f.r,Math.floor(total*f.n),f.s)
+  .forEach(p=>targets.push({...p,phase:5}));
+ });
+ const knotY=cy+r*3.15;
+ linePoints(cx-8,knotY,cx+8,H*.79,Math.floor(total*.055),2)
+ .forEach(p=>targets.push({...p,color:"#4ADE80",phase:3}));
+ linePoints(cx+8,knotY,cx-8,H*.79,Math.floor(total*.045),2)
+ .forEach(p=>targets.push({...p,color:"#22C55E",phase:3}));
+ leafPoints(cx-3,cy+r*2.55,r*1.2,Math.PI*1.08,Math.floor(total*.025))
+ .forEach(p=>targets.push({...p,color:"#4ADE80",phase:3.2}));
+ leafPoints(cx+3,cy+r*2.72,r*1.15,-Math.PI*.08,Math.floor(total*.025))
+ .forEach(p=>targets.push({...p,color:"#22C55E",phase:3.2}));
+ const bowY=knotY+r*.18,bowW=r*.5;
+ for(let i=0;i<Math.floor(total*.035);i++){
+  const side=i%2?1:-1,t=Math.random()*TAU;
+  targets.push({
+   x:cx+side*bowW*.48+Math.cos(t)*bowW*.48,
+   y:bowY+Math.sin(t)*r*.22,
+   color:"#FF8FC7",phase:8
+  });
+ }
+ linePoints(cx-5,bowY,cx-bowW*.7,bowY+r*.75,Math.floor(total*.012),1)
+ .forEach(p=>targets.push({...p,color:"#FF5DA2",phase:8}));
+ linePoints(cx+5,bowY,cx+bowW*.7,bowY+r*.75,Math.floor(total*.012),1)
+ .forEach(p=>targets.push({...p,color:"#FF5DA2",phase:8}));
+ targets.length=Math.min(targets.length,total);
+ while(targets.length<total){
+  const p=rosePoints(cx,cy,r,1)[0];
+  targets.push({...p,phase:5});
+ }
+ particles=targets.map(p=>({
+  tx:p.x,ty:p.y,
+  color:p.color||pinks[Math.floor(Math.random()*pinks.length)],
+  x:rand(0,W),y:rand(0,H),
+  size:rand(.65,1.55),
+  seed:Math.random()*TAU,
+  delay:Math.hypot(p.x-cx,p.y-cy)/Math.max(W,H)*.65+rand(0,.55),
+  phase:p.phase||1
+ }));
+ petals=Array.from({length:25},()=>({
+  x:rand(0,W),y:rand(0,H),
+  r:rand(3,8),rot:rand(0,TAU),
+  vy:rand(8,27),vx:rand(-9,9),
+  spin:rand(-.6,.6),alpha:rand(.15,.55),
+  seed:rand(0,TAU)
+ }));
+}
+function drawPetals(dt,t){
+ petals.forEach(p=>{
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.spin*dt;
+  if(p.y>H+20){p.y=-20;p.x=rand(0,W)}
+  if(p.x<-20)p.x=W+20;
+  if(p.x>W+20)p.x=-20;
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+  ctx.globalAlpha=p.alpha*(.65+.35*Math.sin(t*.001+p.seed));
+  ctx.fillStyle="#FF6BAE";ctx.shadowColor="#FF4D9B";ctx.shadowBlur=10;
+  ctx.beginPath();ctx.moveTo(0,-p.r);
+  ctx.bezierCurveTo(p.r*1.2,-p.r*.5,p.r,p.r*.8,0,p.r);
+  ctx.bezierCurveTo(-p.r,p.r*.5,-p.r*1.1,-p.r*.6,0,-p.r);
+  ctx.fill();ctx.restore();
+ });
+}
+let codeOffset=0;
+function drawCode(dt){
+ codeOffset=(codeOffset+dt*12)%28;
+ ctx.save();ctx.globalAlpha=.15;ctx.fillStyle="#FF8FC7";
+ ctx.font="11px monospace";
+ const lines=["for petal in bouquet:","    rose.bloom()","    light = love ** forever","if heart: keep_growing()"];
+ lines.forEach((line,i)=>ctx.fillText(line,12,H-88+i*17+codeOffset));
+ ctx.restore();
+}
+function textLine(text,y,alpha,size){
+ ctx.save();ctx.globalAlpha=alpha;ctx.textAlign="center";ctx.textBaseline="middle";
+ ctx.font=`${size}px Georgia`;ctx.shadowColor="#FF5DA2";ctx.shadowBlur=22;
+ ctx.fillStyle="#FFF2F8";ctx.fillText(text,W/2,y);ctx.restore();
+}
+function frame(now){
+ const dt=Math.min((now-last)/1000||0,.04);last=now;
+ const elapsed=((now-start)/1000)%14;
+ ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);
+ drawPetals(dt,now);
+ const scatter=elapsed>=13?1-ease(clamp((elapsed-13),0,1)):0;
+ particles.forEach(p=>{
+  const local=clamp((elapsed-p.delay)/1.9,0,1);
+  let visible=elapsed<1?.08:.18+.82*ease(local);
+  if(p.phase>elapsed)visible*=.04;
+  const breathe=1+Math.sin(now*.0012+p.seed)*.009;
+  const sway=Math.sin(now*.00065+p.seed)*1.7;
+  const tx=W/2+(p.tx-W/2)*breathe+sway;
+  const ty=p.ty+Math.sin(now*.0008+p.seed)*1.2;
+  let x=p.x+(tx-p.x)*ease(local),y=p.y+(ty-p.y)*ease(local);
+  if(elapsed>=13){x=tx+(p.x-tx)*scatter;y=ty+(p.y-ty)*scatter;visible*=1-scatter*.8;}
+  const twinkle=.65+.35*Math.sin(now*.004+p.seed*3);
+  ctx.globalAlpha=visible*twinkle;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;
+  ctx.beginPath();ctx.arc(x,y,p.size,0,TAU);ctx.fill();
+ });
+ ctx.globalAlpha=1;ctx.shadowBlur=0;
+ const tagAlpha=ease(clamp((elapsed-8)/.7,0,1))*(1-scatter);
+ if(tagAlpha>.01){
+  ctx.save();ctx.globalAlpha=tagAlpha;
+  ctx.translate(W/2+Math.min(W*.12,42),H*.79);ctx.rotate(.12);
+  ctx.fillStyle="#fff2f8";ctx.fillRect(-18,-11,36,22);
+  ctx.fillStyle="#9a416b";ctx.font="9px Georgia";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillText("for you",0,1);ctx.restore();
+ }
+ const titleAlpha=ease(clamp((elapsed-9)/.8,0,1))*(1-scatter);
+ const secondAlpha=ease(clamp((elapsed-11)/.7,0,1))*(1-scatter);
+ textLine("Real flowers die. These don’t.",H*.885,titleAlpha,Math.min(25,W*.061));
+ textLine("Yours, forever. ♥",H*.925,secondAlpha,Math.min(22,W*.052));
+ ctx.save();ctx.globalAlpha=.48;ctx.fillStyle="#FF8FC7";ctx.font="11px system-ui";
+ ctx.fillText("@abhishekkansall",14,H-18);ctx.restore();
+ drawCode(dt);requestAnimationFrame(frame);
+}
+slider.addEventListener("input",()=>{amountText.textContent=slider.value;buildScene();});
+document.getElementById("replay").addEventListener("click",()=>{start=performance.now();buildScene();});
+addEventListener("resize",resize);
+resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
